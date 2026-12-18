@@ -15,7 +15,8 @@
     "ink": "^8.0.0",
     "next": "16.5.3",
     "react": "^19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
