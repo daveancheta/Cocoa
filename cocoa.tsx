@@ -2,6 +2,18 @@ import { useEffect, useState } from 'react';
 import { Box, render, Text, useApp, useInput } from 'ink';
 import { UseAiStore } from './store/use-ai-store';
 
+function setTerminalTitle(title: string) {
+	process.title = title;
+
+	if (process.stdout.isTTY) {
+		// OSC 0 sets both the terminal window and tab title. ST is accepted by
+		// Windows Terminal, VS Code's terminal, and most xterm-compatible apps.
+		process.stdout.write(`\u001b]0;${title}\u001b\\`);
+	}
+}
+
+setTerminalTitle('Cocoa');
+
 const Cocoa = () => {
 	const { cocoa, isGenerating, conversation } = UseAiStore();
 	const [input, setInput] = useState('');
@@ -56,7 +68,7 @@ const Cocoa = () => {
 
 	return (
 		<Box flexDirection="column" width={panelWidth}>
-			<Text color="#8d98aa">COCOA  /  QWEN</Text>
+			<Text color="#8d98aa">COCOA</Text>
 			<Text>{'\n'}</Text>
 			<Text bold color="#f1f2f4">Welcome to Cocoa</Text>
 			<Text dimColor>Send a message to start.</Text>
@@ -104,3 +116,7 @@ const Cocoa = () => {
 };
 
 render(<Cocoa />);
+
+// Some terminal shells apply their command title just after the program starts.
+// Set it once more after Ink has initialized the terminal.
+setTimeout(() => setTerminalTitle('Cocoa'), 150);
