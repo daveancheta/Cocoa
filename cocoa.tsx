@@ -6,7 +6,7 @@ const Cocoa = () => {
 	const { cocoa, isGenerating, conversation } = UseAiStore();
 	const [input, setInput] = useState('');
 	const [showHint, setShowHint] = useState(false);
-	const [thinkingSeconds, setThinkingSeconds] = useState(0);
+	const [processingSeconds, setThinkingSeconds] = useState(0);
 	const { exit } = useApp();
 
 	const panelWidth = Math.max(30, (process.stdout.columns ?? 80) - 4);
@@ -78,7 +78,7 @@ const Cocoa = () => {
 								<Text color={message.content.startsWith('Error:') ? '#e39b91' : '#9fb8e8'}>COCOA</Text>
 								<Text color="#e6e7ea" wrap="wrap">{message.content}</Text>
 								{message.durationSeconds !== undefined && (
-									<Text dimColor>Generated in {message.durationSeconds.toFixed(1)}s</Text>
+									<Text dimColor>Finished in {message.durationSeconds.toFixed(1)}s</Text>
 								)}
 							</Box>
 						)
@@ -87,7 +87,7 @@ const Cocoa = () => {
 			)}
 
 			{isGenerating && (
-				<Text color="#9fb8e8">{'\n'}Thinking... {thinkingSeconds}s</Text>
+				<Text color="#9fb8e8">{'\n'}Processing... {processingSeconds}s</Text>
 			)}
 
 			<Text>{'\n\n'}</Text>
