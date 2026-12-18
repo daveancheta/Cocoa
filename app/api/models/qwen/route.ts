@@ -6,7 +6,9 @@ export async function POST(req: NextRequest) {
 
     try {
         const model = new ChatOllama({
-            model: "qwen2.5vl:3b",
+            model: "qwen3:4b",
+            baseUrl: "http://127.0.0.1:11434",
+            temperature: 0,
         });
 
         const result = await model.invoke(["human", prompt]);
