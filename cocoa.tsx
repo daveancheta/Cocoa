@@ -1,25 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Box, render, Text, useApp, useInput } from 'ink';
+import { UseAiStore } from './store/use-ai-store';
 
 const Cocoa = () => {
+	const { cocoa, isGenerating, conversation } = UseAiStore();
 	const [input, setInput] = useState('');
-	const [responses, setResponses] = useState<string[]>([]);
 	const [showHint, setShowHint] = useState(false);
+	const [thinkingSeconds, setThinkingSeconds] = useState(0);
 	const { exit } = useApp();
+
+	const panelWidth = Math.max(30, (process.stdout.columns ?? 80) - 4);
 	const isPlaceholder = input.length === 0;
-	const prompt = isPlaceholder ? "What's on your mind?" : input;
-	const inputIndicator = '>';
-	const promptPadding = Math.max(0, (process.stdout.columns ?? 80) - prompt.length - inputIndicator.length - 4);
+	const prompt = isPlaceholder ? 'Ask Cocoa anything...' : input;
+	const inputPadding = Math.max(0, panelWidth - prompt.length - 5);
+
+	useEffect(() => {
+		if (!isGenerating) {
+			setThinkingSeconds(0);
+			return;
+		}
+
+		setThinkingSeconds(0);
+		const timer = setInterval(() => setThinkingSeconds((seconds) => seconds + 1), 1000);
+		return () => clearInterval(timer);
+	}, [isGenerating]);
 
 	useInput((character, key) => {
 		if (key.ctrl && character === 'c') {
 			exit();
 			return;
 		}
+		if (isGenerating) return;
 
 		if (key.return) {
 			if (input.trim()) {
-				setResponses((current) => [...current, `${input.trim()}!`]);
+				void cocoa(input.trim());
 				setInput('');
 				setShowHint(false);
 			} else {
@@ -40,28 +55,51 @@ const Cocoa = () => {
 	});
 
 	return (
-		<>
-			<Text bold color="#fbfbff">Welcome to Cocoa</Text>
-			<Text dimColor>{'\n\n'}A simple place to say hello.</Text>
+		<Box flexDirection="column" width={panelWidth}>
+			<Text color="#8d98aa">COCOA  /  QWEN</Text>
+			<Text>{'\n'}</Text>
+			<Text bold color="#f1f2f4">Welcome to Cocoa</Text>
+			<Text dimColor>Send a message to start.</Text>
+			<Text color="#44464c">{'─'.repeat(panelWidth)}</Text>
+			<Text>{'\n'}</Text>
+
+			{conversation.length === 0 ? (
+				<Text dimColor>Your conversation will appear here.</Text>
+			) : (
+				<Box flexDirection="column" gap={1}>
+					{conversation.map((message, index) => (
+						message.role === 'human' ? (
+							<Box key={index} width={panelWidth} backgroundColor="#34363b" paddingX={1}>
+								<Text color="#c9d5eb">› </Text>
+								<Text color="#f1f2f4" wrap="wrap">{message.content}</Text>
+							</Box>
+						) : (
+							<Box key={index} width={panelWidth} flexDirection="column" paddingX={1}>
+								<Text color={message.content.startsWith('Error:') ? '#e39b91' : '#9fb8e8'}>COCOA</Text>
+								<Text color="#e6e7ea" wrap="wrap">{message.content}</Text>
+								{message.durationSeconds !== undefined && (
+									<Text dimColor>Generated in {message.durationSeconds.toFixed(1)}s</Text>
+								)}
+							</Box>
+						)
+					))}
+				</Box>
+			)}
+
+			{isGenerating && (
+				<Text color="#9fb8e8">{'\n'}Thinking... {thinkingSeconds}s</Text>
+			)}
+
 			<Text>{'\n\n'}</Text>
-			<Box flexDirection="column" gap={2}>
-				{responses.map((response, index) => (
-					<Box key={index} backgroundColor="#44454a" padding={1} flexDirection="row">
-						<Text color="#ffffff">{inputIndicator} </Text>
-						<Text color="#ffffff">{response}</Text>
-						<Text>{' '.repeat(promptPadding)}</Text>
-					</Box>
-				))}
+			<Box width={panelWidth} backgroundColor="#34363b" paddingX={1}>
+				<Text color="#9fb8e8">› </Text>
+				<Text color={isPlaceholder ? '#a3a6ad' : '#f1f2f4'}>{prompt}</Text>
+				<Text color="#f1f2f4">▏</Text>
+				<Text>{' '.repeat(inputPadding)}</Text>
 			</Box>
-			<Text>{'\n\n'}</Text>
-			<Box backgroundColor="#44454a" padding={1} flexDirection="row">
-				<Text color="#ffffff">{inputIndicator} </Text>
-				<Text color={isPlaceholder ? '#b2b2b8' : '#ffffff'}>{prompt}</Text>
-				<Text>{' '.repeat(promptPadding)}</Text>
-			</Box>
-			{showHint && <Text color="yellow">{'\n'}Please enter your question first.</Text>}
-			<Text dimColor>{'\n\n'}Press Enter to submit | Ctrl+C to quit</Text>
-		</>
+			{showHint && <Text color="#d9b875">Enter a message before sending.</Text>}
+			<Text dimColor>{'\n'}Enter to send  ·  Ctrl+C to quit</Text>
+		</Box>
 	);
 };
 
