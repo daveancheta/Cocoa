@@ -18,6 +18,10 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Cocoa rules
+
+Cocoa uses TypeScript and TSX in this repository. Its workspace rules are in [`COCOA.md`](./COCOA.md). Add your own rules to that file; Cocoa includes it with each model request. For another workspace, add a `COCOA.md` in that workspace's root. Reusable `SKILL.md` files are not loaded automatically yet.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

@@ -1,11 +1,12 @@
 import { ChatOllama } from "@langchain/ollama";
 import { tool } from "@langchain/core/tools";
+import { AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage } from "@langchain/core/messages";
 import { NextRequest, NextResponse } from "next/server";
 import path from "node:path";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { z } from "zod";
 
-const workspace = process.cwd()
+const workspace = process.env.COCOA_WORKSPACE ?? process.cwd();
 
 function getSafePath(filePath: string) {
   const target = path.resolve(workspace, filePath);
@@ -15,6 +16,17 @@ function getSafePath(filePath: string) {
   }
 
   return target;
+}
+
+async function getCocoaRules() {
+  try {
+    return (await readFile(getSafePath("COCOA.md"), "utf8")).slice(0, 20_000);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return "";
+    }
+    throw error;
+  }
 }
 
 const readFileTool = tool(
@@ -75,6 +87,67 @@ const deleteFileTool = tool(
 
 const tools = [readFileTool, createFileTool, updateFileTool, deleteFileTool];
 
+function contentToText(content: unknown) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+
+  return content.map((part) => {
+    if (typeof part === "string") return part;
+    if (part && typeof part === "object" && "text" in part && typeof part.text === "string") {
+      return part.text;
+    }
+    return "";
+  }).join("");
+}
+
+function parsePrintedAction(content: string) {
+  const candidate = content.trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+
+  try {
+    const action = JSON.parse(candidate.slice(start, end + 1)) as Record<string, unknown>;
+    if (
+      typeof action.action !== "string" ||
+      !["read_file", "create_file", "update_file", "delete_file"].includes(action.action) ||
+      typeof action.filePath !== "string"
+    ) {
+      return null;
+    }
+    if (["create_file", "update_file"].includes(action.action) && typeof action.content !== "string") {
+      return null;
+    }
+
+    return action as { action: string; filePath: string; content?: string };
+  } catch {
+    return null;
+  }
+}
+
+async function executeTool(name: string, args: unknown) {
+  const values = args && typeof args === "object" ? args as Record<string, unknown> : {};
+  if (typeof values.filePath !== "string") throw new Error("The file action needs a filePath.");
+
+  switch (name) {
+    case "read_file":
+      return readFileTool.invoke({ filePath: values.filePath });
+    case "create_file":
+    case "update_file": {
+      if (typeof values.content !== "string") throw new Error("The file action needs text content.");
+      return name === "create_file"
+        ? createFileTool.invoke({ filePath: values.filePath, content: values.content })
+        : updateFileTool.invoke({ filePath: values.filePath, content: values.content });
+    }
+    case "delete_file":
+      return deleteFileTool.invoke({ filePath: values.filePath });
+    default:
+      throw new Error(`Unknown Cocoa action: ${name}`);
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { prompt } = await req.json();
@@ -83,33 +156,77 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "A prompt is required." }, { status: 400 });
     }
 
+    const customRules = await getCocoaRules();
+    const systemPrompt = [
+      "You are Cocoa, a coding assistant. Use file tools when the user asks you to work with workspace files. Explain file changes in your final response.",
+      "When changing files, call the available file tools instead of printing an action object or file contents as a pretend change. After using a tool, review its result and then briefly tell the user what changed.",
+      "Follow the workspace's existing language and conventions. In the Cocoa project, use TypeScript and TSX rather than JavaScript unless the user asks otherwise. In other workspaces, match that project's language.",
+      customRules ? `Follow these additional workspace rules from COCOA.md:\n\n${customRules}` : "",
+    ].filter(Boolean).join("\n\n");
+
     const model = new ChatOllama({
       model: "qwen3:4b",
       baseUrl: "http://127.0.0.1:11434",
       temperature: 0,
     }).bindTools(tools);
 
-    const response = await model.invoke([
-      [
-        "system",
-        "You are Cocoa, a coding assistant. Use file tools when the user asks you to work with workspace files. Explain file changes in your final response.",
-      ],
-      ["human", prompt],
-    ]);
+    const messages: BaseMessage[] = [new SystemMessage(systemPrompt), new HumanMessage(prompt)];
+    const toolResults: Array<{ name: string; result: string }> = [];
+    let finalResponse: AIMessage | undefined;
 
-    // Run any file tools requested by the model.
-    const toolResults = [];
+    // Continue after tool calls so the model can use the result and report what it changed.
+    for (let turn = 0; turn < 5; turn += 1) {
+      const response = await model.invoke(messages);
+      const calls = response.tool_calls ?? [];
 
-    for (const call of response.tool_calls ?? []) {
-      const selectedTool = tools.find((item) => item.name === call.name);
-      if (!selectedTool) continue;
+      if (calls.length > 0) {
+        messages.push(response);
+        for (const [index, call] of calls.entries()) {
+          let result: string;
+          try {
+            result = String(await executeTool(call.name, call.args));
+          } catch (error) {
+            result = `Tool error: ${error instanceof Error ? error.message : "The file action failed."}`;
+          }
+          toolResults.push({ name: call.name, result });
+          messages.push(new ToolMessage({
+            content: result,
+            name: call.name,
+            tool_call_id: call.id ?? `cocoa-${turn}-${index}`,
+          }));
+        }
+        continue;
+      }
 
-      const result = await selectedTool.invoke(call.args);
-      toolResults.push({ name: call.name, result });
+      // Some local models print the requested action as JSON instead of emitting a tool call.
+      const printedAction = parsePrintedAction(contentToText(response.content));
+      if (printedAction) {
+        messages.push(response);
+        let result: string;
+        try {
+          const { action, filePath, content } = printedAction;
+          result = String(await executeTool(action, { filePath, ...(content !== undefined ? { content } : {}) }));
+        } catch (error) {
+          result = `Tool error: ${error instanceof Error ? error.message : "The file action failed."}`;
+        }
+        toolResults.push({ name: printedAction.action, result });
+        messages.push(new HumanMessage(
+          `Cocoa executed ${printedAction.action} for ${printedAction.filePath}. Result: ${result}\nNow give the user a short summary. If the action failed, choose a supported file action that fixes it.`,
+        ));
+        continue;
+      }
+
+      finalResponse = response;
+      break;
     }
 
+    const answer = finalResponse ? contentToText(finalResponse.content) : "";
+    const result = answer || (toolResults.length > 0
+      ? toolResults.map(({ result: toolResult }) => toolResult).join("\n")
+      : "Cocoa could not produce a response.");
+
     return NextResponse.json({
-      result: response.content,
+      result,
       toolResults,
     });
   } catch (error) {

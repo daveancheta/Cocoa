@@ -12,6 +12,15 @@ function setTerminalTitle(title: string) {
 	}
 }
 
+function formatElapsedTime(totalSeconds: number) {
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+
+	return minutes > 0
+		? `${minutes}m ${String(seconds).padStart(2, '0')}s`
+		: `${seconds}s`;
+}
+
 setTerminalTitle('Cocoa');
 
 const Cocoa = () => {
@@ -99,7 +108,7 @@ const Cocoa = () => {
 			)}
 
 			{isGenerating && (
-				<Text color="#9fb8e8">{'\n'}Processing... {processingSeconds}s</Text>
+				<Text color="#9fb8e8">{'\n'}Processing... {formatElapsedTime(processingSeconds)}</Text>
 			)}
 
 			<Text>{'\n\n'}</Text>
