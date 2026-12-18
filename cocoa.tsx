@@ -3,7 +3,7 @@ import { Box, render, Text, useApp, useInput } from 'ink';
 
 const Cocoa = () => {
 	const [input, setInput] = useState('');
-	const [submitted, setSubmitted] = useState(false);
+	const [responses, setResponses] = useState<string[]>([]);
 	const [showHint, setShowHint] = useState(false);
 	const { exit } = useApp();
 	const isPlaceholder = input.length === 0;
@@ -19,7 +19,8 @@ const Cocoa = () => {
 
 		if (key.return) {
 			if (input.trim()) {
-				setSubmitted(true);
+				setResponses((current) => [...current, `${input.trim()}!`]);
+				setInput('');
 				setShowHint(false);
 			} else {
 				setShowHint(true);
@@ -29,13 +30,11 @@ const Cocoa = () => {
 
 		if (key.backspace || key.delete) {
 			setInput((current) => current.slice(0, -1));
-			setSubmitted(false);
 			return;
 		}
 
 		if (character && !key.ctrl && !key.meta) {
 			setInput((current) => current + character);
-			setSubmitted(false);
 			setShowHint(false);
 		}
 	});
@@ -45,19 +44,22 @@ const Cocoa = () => {
 			<Text bold color="#fbfbff">Welcome to Cocoa</Text>
 			<Text dimColor>{'\n\n'}A simple place to say hello.</Text>
 			<Text>{'\n\n'}</Text>
-			{submitted ? (
-				<Text color="green">Hello, {input.trim()}!</Text>
-			) : (
-				<Text>What's your name?</Text>
-			)}
+			<Box flexDirection="column" gap={2}>
+				{responses.map((response, index) => (
+					<Box key={index} backgroundColor="#44454a" padding={1} flexDirection="row">
+						<Text color="#ffffff">{inputIndicator} </Text>
+						<Text color="#ffffff">{response}</Text>
+						<Text>{' '.repeat(promptPadding)}</Text>
+					</Box>
+				))}
+			</Box>
 			<Text>{'\n\n'}</Text>
 			<Box backgroundColor="#44454a" padding={1} flexDirection="row">
 				<Text color="#ffffff">{inputIndicator} </Text>
 				<Text color={isPlaceholder ? '#b2b2b8' : '#ffffff'}>{prompt}</Text>
-				<Text color="#ffffff">|</Text>
 				<Text>{' '.repeat(promptPadding)}</Text>
 			</Box>
-			{showHint && <Text color="yellow">{'\n'}Please enter your name first.</Text>}
+			{showHint && <Text color="yellow">{'\n'}Please enter your question first.</Text>}
 			<Text dimColor>{'\n\n'}Press Enter to submit | Ctrl+C to quit</Text>
 		</>
 	);
