@@ -148,6 +148,18 @@ async function executeTool(name: string, args: unknown) {
   }
 }
 
+function isImplementationRequest(prompt: string) {
+  const asksForChange = /\b(create|build|make|implement|write|edit|update|fix|change|add|remove|refactor|design|generate|develop|program)\b/i.test(prompt);
+  const asksForExampleOrExplanation = /^\s*(how|why|what|when|where|which)\b/i.test(prompt) ||
+    /\b(explain|example|snippet|sample code|show me code|what does|why does|how does)\b/i.test(prompt);
+  return asksForChange && !asksForExampleOrExplanation;
+}
+
+function looksLikeSourceCode(content: string) {
+  return /```(?:[a-z]+)?\s*[\s\S]*```/i.test(content) ||
+    /^\s*(?:import\s|export\s|function\s|const\s+\w+\s*=|class\s+\w+|<\w+[\s/>])/m.test(content);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const { prompt } = await req.json();
@@ -159,7 +171,7 @@ export async function POST(req: NextRequest) {
     const customRules = await getCocoaRules();
     const systemPrompt = [
       "You are Cocoa, a coding assistant. Use file tools when the user asks you to work with workspace files. Explain file changes in your final response.",
-      "When changing files, call the available file tools instead of printing an action object or file contents as a pretend change. After using a tool, review its result and then briefly tell the user what changed.",
+      "Treat requests to build, change, or fix software as instructions to implement the change in the workspace. Inspect the project, use update_file for existing files and create_file only for new files, and continue until the requested file changes are done. A code block is not a completed implementation. Do not substitute code snippets, patches, or JSON action objects in the terminal for implementation. After editing, briefly summarize the files changed. If the user only asks a question or explicitly requests an example, answer normally.",
       "Follow the workspace's existing language and conventions. In the Cocoa project, use TypeScript and TSX rather than JavaScript unless the user asks otherwise. In other workspaces, match that project's language.",
       customRules ? `Follow these additional workspace rules from COCOA.md:\n\n${customRules}` : "",
     ].filter(Boolean).join("\n\n");
@@ -172,6 +184,7 @@ export async function POST(req: NextRequest) {
 
     const messages: BaseMessage[] = [new SystemMessage(systemPrompt), new HumanMessage(prompt)];
     const toolResults: Array<{ name: string; result: string }> = [];
+    const implementationRequest = isImplementationRequest(prompt);
     let finalResponse: AIMessage | undefined;
 
     // Continue after tool calls so the model can use the result and report what it changed.
@@ -216,14 +229,33 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
+      const answer = contentToText(response.content);
+      const hasWrittenFile = toolResults.some(({ result }) => /^(Created|Updated|Deleted)\s/.test(result));
+      if (implementationRequest && (!hasWrittenFile || looksLikeSourceCode(answer))) {
+        messages.push(response);
+        messages.push(new HumanMessage(
+          "You have not completed this implementation in the workspace yet, or you returned source code after editing. Do not finish with source code in your reply. Inspect the target with read_file if needed, use update_file for an existing file or create_file for a new file, and only finish after the requested file change succeeds. Then give a short summary without code.",
+        ));
+        continue;
+      }
+
       finalResponse = response;
       break;
     }
 
     const answer = finalResponse ? contentToText(finalResponse.content) : "";
-    const result = answer || (toolResults.length > 0
-      ? toolResults.map(({ result: toolResult }) => toolResult).join("\n")
-      : "Cocoa could not produce a response.");
+    const successfulEdits = toolResults
+      .map(({ result: toolResult }) => toolResult)
+      .filter((toolResult) => /^(Created|Updated|Deleted)\s/.test(toolResult));
+    const result = implementationRequest
+      ? successfulEdits.length === 0
+        ? "I couldn't apply the requested change to a workspace file. Try again with the target file or folder named."
+        : !answer || looksLikeSourceCode(answer)
+          ? `Completed the workspace changes:\n${successfulEdits.join("\n")}`
+          : answer
+      : answer || (toolResults.length > 0
+        ? toolResults.map(({ result: toolResult }) => toolResult).join("\n")
+        : "Cocoa could not produce a response.");
 
     return NextResponse.json({
       result,
