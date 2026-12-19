@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Button, Panel, Tile } from "./components/ui";
 import CodeBlock from "./components/code-block";
 
@@ -7,7 +8,7 @@ export default function Page() {
   return (
     <main className="page-shell">
       <header className="nav">
-        <a className="wordmark" href="#top" aria-label="Cocoa home"><span className="wordmark-icon">c</span><span>cocoa</span></a>
+        <a className="wordmark" href="#top" aria-label="Cocoa home"><Image className="wordmark-icon" src="/icon.png" width={40} height={40} alt="" priority /><span>cocoa</span></a>
         <nav aria-label="Main navigation">
           <a href="#how-it-works">Docs</a>
           <a href={repository} target="_blank" rel="noreferrer">GitHub <span className="nav-star">☆</span></a>
@@ -58,11 +59,10 @@ export default function Page() {
       </section>
 
       <section className="section features-section" id="features">
-        <div className="section-heading">
-          <div><h2>What works in the current prototype.</h2></div>
-          <p>These are the parts already in the repository today.</p>
-        </div>
         <div className="feature-grid">
+          <Tile className="tile-intro">
+            <div className="tile-copy"><h2>What works in the current prototype.</h2><p>These are the parts already in the repository today.</p></div>
+          </Tile>
           <Tile className="tile-plan">
             <div className="tile-fragment plan-fragment"><div className="fragment-top"><span>Agent plan</span><span>Streaming</span></div><p><b>1</b> Inspect the relevant files</p><p><b>2</b> Make the requested change</p><div className="fragment-activity"><i /> Reviewing the latest results...</div></div>
             <div className="tile-copy"><h3>Plans before edits</h3><p>The agent streams a short plan, activity updates, and a final response.</p></div>
@@ -101,7 +101,7 @@ export default function Page() {
       </section>
 
       <footer className="footer">
-        <a className="wordmark footer-wordmark" href="#top"><span className="wordmark-icon">c</span><span>cocoa</span></a>
+        <a className="wordmark footer-wordmark" href="#top"><Image className="wordmark-icon" src="/icon.png" width={40} height={40} alt="" /><span>cocoa</span></a>
         <div className="footer-group"><span>Project</span><a href={repository} target="_blank" rel="noreferrer">GitHub</a><a href={`${repository}/issues`} target="_blank" rel="noreferrer">Issues</a></div>
         <div className="footer-group"><span>Documentation</span><a href={`${repository}#readme`} target="_blank" rel="noreferrer">README</a><a href="https://ollama.com/docs" target="_blank" rel="noreferrer">Ollama docs</a></div>
         <div className="footer-group"><span>Details</span><a href={`${repository}/blob/main/LICENSE`} target="_blank" rel="noreferrer">MIT License</a><span>Version 0.1.0</span></div>
