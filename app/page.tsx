@@ -68,7 +68,7 @@ export default function Page() {
             <div className="tile-copy"><h3>Plans before edits</h3><p>The agent streams a short plan, activity updates, and a final response.</p></div>
           </Tile>
           <Tile className="tile-files">
-            <div className="tile-fragment file-fragment"><div className="file-path"><span>⌁</span> app / page.tsx</div><div className="file-action"><span className="action-read">read</span><code>read_file</code><span>Read text</span></div><div className="file-action"><span className="action-write">edit</span><code>update_file</code><span>Replace text</span></div><div className="file-action"><span className="action-create">new</span><code>create_file</code><span>Create text</span></div></div>
+            <div className="tile-fragment file-fragment"><div className="file-path"><span>⌁</span> app / page.tsx</div><div className="file-action"><span className="action-read">read</span><code>read_file</code><span>Read text</span></div><div className="file-action"><span className="action-write">edit</span><code>update_file</code><span>Replace text</span></div><div className="file-action"><span className="action-create">new</span><code>create_file</code><span>Create text</span></div><div className="file-action"><span className="action-delete">delete</span><code>delete_file</code><span>Remove file</span></div></div>
             <div className="tile-copy"><h3>Workspace file tools</h3><p>Read, create, update, and delete text files inside the configured workspace.</p></div>
           </Tile>
           <Tile className="tile-rules">
@@ -80,7 +80,16 @@ export default function Page() {
             <div className="tile-copy"><h3>Ollama on loopback</h3><p>The current coding route uses <code>qwen3:4b</code> through your local Ollama server.</p></div>
           </Tile>
           <Tile className="tile-chat">
-            <div className="tile-fragment chat-fragment"><div className="chat-user">Update the app title to Cocoa.</div><div className="chat-response"><span>COCOA</span><p>Updated the page metadata in <code>app/layout.tsx</code>.</p><small>Finished in 1.8s</small></div></div>
+            <div className="tile-fragment chat-fragment">
+              <div className="chat-user"><div className="chat-meta"><span>You</span><time>09:42</time></div><p>Update the app title to Cocoa and check the project rules.</p></div>
+              <div className="chat-response">
+                <div className="chat-meta"><span>COCOA</span><code>qwen3:4b</code></div>
+                <p>I’ll inspect the title and workspace instructions, then update the metadata.</p>
+                <div className="chat-tools"><div><code>read_file</code><span>app/layout.tsx</span><b>Done</b></div><div><code>read_file</code><span>COCOA.md</span><b>Done</b></div><div><code>update_file</code><span>app/layout.tsx</span><b>Done</b></div></div>
+                <p>Updated the page title in <code>app/layout.tsx</code>. The workspace rules are in <code>COCOA.md</code>.</p>
+                <small>Finished in 1.8s</small>
+              </div>
+            </div>
             <div className="tile-copy"><h3>Conversation stays in memory</h3><p>The prototype keeps the current conversation in browser state; it does not persist chat history.</p></div>
           </Tile>
         </div>
