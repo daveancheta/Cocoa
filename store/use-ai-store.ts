@@ -36,7 +36,7 @@ export const UseAiStore = create<AIState>((set) => ({
         }));
 
         try {
-            const response = await fetch("http://localhost:3000/api/models/qwen", {
+            const response = await fetch("http://localhost:3000/api/agent/qwen", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
