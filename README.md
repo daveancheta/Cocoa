@@ -1,6 +1,6 @@
 # Cocoa
 
-**A personal workspace for local AI.** Cocoa is an open-source starting point for bringing local models into focused, useful workflows. Run models on your own machine, give agents a purpose, and keep your prompts and project files close to home.
+**A local-first workspace for Ollama models.** Cocoa is an open-source starting point for bringing local models into focused, useful workflows. Run models on your own machine, give agents a purpose, and keep your prompts and project files close to home.
 
 > Cocoa is early. The current coding agent uses Ollama and a small set of workspace file tools. The landing page shows the direction for a multi-model studio; model discovery, agent management, and switching between agents are not implemented yet.
 
@@ -52,4 +52,4 @@ Issues, ideas, and pull requests are welcome. Good first steps include connectin
 
 ## License
 
-No license has been selected yet. Until one is added, the repository is public source, but standard copyright restrictions still apply. Please open an issue if you have a preferred license for the project.
+This project is released under the [MIT License](./LICENSE).
