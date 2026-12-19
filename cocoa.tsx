@@ -24,7 +24,7 @@ function formatElapsedTime(totalSeconds: number) {
 setTerminalTitle('Cocoa');
 
 const Cocoa = () => {
-	const { cocoa, isGenerating, conversation } = UseAiStore();
+	const { cocoa, isGenerating, activePlan, activeActivity, conversation } = UseAiStore();
 	const [input, setInput] = useState('');
 	const [showHint, setShowHint] = useState(false);
 	const [processingSeconds, setThinkingSeconds] = useState(0);
@@ -36,12 +36,7 @@ const Cocoa = () => {
 	const inputPadding = Math.max(0, panelWidth - prompt.length - 5);
 
 	useEffect(() => {
-		if (!isGenerating) {
-			setThinkingSeconds(0);
-			return;
-		}
-
-		setThinkingSeconds(0);
+		if (!isGenerating) return;
 		const timer = setInterval(() => setThinkingSeconds((seconds) => seconds + 1), 1000);
 		return () => clearInterval(timer);
 	}, [isGenerating]);
@@ -55,6 +50,7 @@ const Cocoa = () => {
 
 		if (key.return) {
 			if (input.trim()) {
+				setThinkingSeconds(0);
 				void cocoa(input.trim());
 				setInput('');
 				setShowHint(false);
@@ -107,8 +103,15 @@ const Cocoa = () => {
 				</Box>
 			)}
 
-			{isGenerating && (
-				<Text color="#9fb8e8">{'\n'}Processing... {formatElapsedTime(processingSeconds)}</Text>
+			{(isGenerating || activePlan) && (
+				<Box flexDirection="column" borderStyle="round" borderColor="#44464c" paddingX={1}>
+					<Text bold color="#9fb8e8">{isGenerating ? 'Agent plan' : 'Completed plan'}</Text>
+					<Text color="#e6e7ea" wrap="wrap">{activePlan ?? 'Preparing the plan...'}</Text>
+					<Text dimColor>
+						{activeActivity ?? 'Preparing a plan...'}
+						{isGenerating ? ` · ${formatElapsedTime(processingSeconds)}` : ''}
+					</Text>
+				</Box>
 			)}
 
 			<Text>{'\n\n'}</Text>

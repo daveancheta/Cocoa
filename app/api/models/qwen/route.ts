@@ -168,98 +168,140 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "A prompt is required." }, { status: 400 });
     }
 
-    const customRules = await getCocoaRules();
-    const systemPrompt = [
-      "You are Cocoa, a coding assistant. Use file tools when the user asks you to work with workspace files. Explain file changes in your final response.",
-      "Treat requests to build, change, or fix software as instructions to implement the change in the workspace. Inspect the project, use update_file for existing files and create_file only for new files, and continue until the requested file changes are done. A code block is not a completed implementation. Do not substitute code snippets, patches, or JSON action objects in the terminal for implementation. After editing, briefly summarize the files changed. If the user only asks a question or explicitly requests an example, answer normally.",
-      "Follow the workspace's existing language and conventions. In the Cocoa project, use TypeScript and TSX rather than JavaScript unless the user asks otherwise. In other workspaces, match that project's language.",
-      customRules ? `Follow these additional workspace rules from COCOA.md:\n\n${customRules}` : "",
-    ].filter(Boolean).join("\n\n");
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const encoder = new TextEncoder();
+        const send = (event: Record<string, unknown>) => {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        };
 
-    const model = new ChatOllama({
-      model: "qwen3:4b",
-      baseUrl: "http://127.0.0.1:11434",
-      temperature: 0,
-    }).bindTools(tools);
-
-    const messages: BaseMessage[] = [new SystemMessage(systemPrompt), new HumanMessage(prompt)];
-    const toolResults: Array<{ name: string; result: string }> = [];
-    const implementationRequest = isImplementationRequest(prompt);
-    let finalResponse: AIMessage | undefined;
-
-    // Continue after tool calls so the model can use the result and report what it changed.
-    for (let turn = 0; turn < 5; turn += 1) {
-      const response = await model.invoke(messages);
-      const calls = response.tool_calls ?? [];
-
-      if (calls.length > 0) {
-        messages.push(response);
-        for (const [index, call] of calls.entries()) {
-          let result: string;
-          try {
-            result = String(await executeTool(call.name, call.args));
-          } catch (error) {
-            result = `Tool error: ${error instanceof Error ? error.message : "The file action failed."}`;
-          }
-          toolResults.push({ name: call.name, result });
-          messages.push(new ToolMessage({
-            content: result,
-            name: call.name,
-            tool_call_id: call.id ?? `cocoa-${turn}-${index}`,
-          }));
-        }
-        continue;
-      }
-
-      // Some local models print the requested action as JSON instead of emitting a tool call.
-      const printedAction = parsePrintedAction(contentToText(response.content));
-      if (printedAction) {
-        messages.push(response);
-        let result: string;
         try {
-          const { action, filePath, content } = printedAction;
-          result = String(await executeTool(action, { filePath, ...(content !== undefined ? { content } : {}) }));
+          send({ type: "activity", content: "Preparing a plan..." });
+          const customRules = await getCocoaRules();
+          const systemPrompt = [
+            "You are Cocoa, a coding assistant. Use file tools when the user asks you to work with workspace files. Explain file changes in your final response.",
+            "Treat requests to build, change, or fix software as instructions to implement the change in the workspace. Inspect the project, use update_file for existing files and create_file only for new files, and continue until the requested file changes are done. A code block is not a completed implementation. Do not substitute code snippets, patches, or JSON action objects in the terminal for implementation. After editing, briefly summarize the files changed. If the user only asks a question or explicitly requests an example, answer normally.",
+            "Follow the workspace's existing language and conventions. In the Cocoa project, use TypeScript and TSX rather than JavaScript unless the user asks otherwise. In other workspaces, match that project's language.",
+            customRules ? `Follow these additional workspace rules from COCOA.md:\n\n${customRules}` : "",
+          ].filter(Boolean).join("\n\n");
+
+          const baseModel = new ChatOllama({
+            model: "qwen3:4b",
+            baseUrl: "http://127.0.0.1:11434",
+            temperature: 0,
+          });
+          const planResponse = await baseModel.invoke([
+            new SystemMessage(`${systemPrompt}\n\nBefore acting, provide a concise plan for the user's request. Use 2-5 short numbered steps. Mention likely files when known. Do not call tools or perform the task yet; return only the plan.`),
+            new HumanMessage(prompt),
+          ]);
+          const plan = contentToText(planResponse.content).trim() ||
+            "1. Inspect the relevant files.\n2. Make the requested change.\n3. Review and verify the result.";
+          send({ type: "plan", content: plan });
+
+          const model = baseModel.bindTools(tools);
+          const messages: BaseMessage[] = [
+            new SystemMessage(systemPrompt),
+            new HumanMessage(`User request:\n${prompt}\n\nPlan to follow:\n${plan}`),
+          ];
+          const toolResults: Array<{ name: string; result: string }> = [];
+          const implementationRequest = isImplementationRequest(prompt);
+          let finalResponse: AIMessage | undefined;
+
+          // Continue after tool calls so the model can use the result and report what it changed.
+          for (let turn = 0; turn < 5; turn += 1) {
+            send({ type: "activity", content: turn === 0 ? "Starting the first step..." : "Reviewing the latest results..." });
+            const response = await model.invoke(messages);
+            const calls = response.tool_calls ?? [];
+
+            if (calls.length > 0) {
+              messages.push(response);
+              for (const [index, call] of calls.entries()) {
+                const values = call.args && typeof call.args === "object" ? call.args as Record<string, unknown> : {};
+                const filePath = typeof values.filePath === "string" ? values.filePath : "the workspace";
+                const activity = call.name === "read_file" ? `Reading ${filePath}...`
+                  : call.name === "create_file" ? `Creating ${filePath}...`
+                    : call.name === "update_file" ? `Updating ${filePath}...`
+                      : call.name === "delete_file" ? `Deleting ${filePath}...`
+                        : `Running ${call.name}...`;
+                send({ type: "activity", content: activity });
+                let result: string;
+                try {
+                  result = String(await executeTool(call.name, call.args));
+                } catch (error) {
+                  result = `Tool error: ${error instanceof Error ? error.message : "The file action failed."}`;
+                }
+                toolResults.push({ name: call.name, result });
+                messages.push(new ToolMessage({
+                  content: result,
+                  name: call.name,
+                  tool_call_id: call.id ?? `cocoa-${turn}-${index}`,
+                }));
+              }
+              continue;
+            }
+
+            // Some local models print the requested action as JSON instead of emitting a tool call.
+            const printedAction = parsePrintedAction(contentToText(response.content));
+            if (printedAction) {
+              messages.push(response);
+              send({ type: "activity", content: `${printedAction.action.replace("_", " ")} ${printedAction.filePath}...` });
+              let result: string;
+              try {
+                const { action, filePath, content } = printedAction;
+                result = String(await executeTool(action, { filePath, ...(content !== undefined ? { content } : {}) }));
+              } catch (error) {
+                result = `Tool error: ${error instanceof Error ? error.message : "The file action failed."}`;
+              }
+              toolResults.push({ name: printedAction.action, result });
+              messages.push(new HumanMessage(
+                `Cocoa executed ${printedAction.action} for ${printedAction.filePath}. Result: ${result}\nNow give the user a short summary. If the action failed, choose a supported file action that fixes it.`,
+              ));
+              continue;
+            }
+
+            const answer = contentToText(response.content);
+            const hasWrittenFile = toolResults.some(({ result }) => /^(Created|Updated|Deleted)\s/.test(result));
+            if (implementationRequest && (!hasWrittenFile || looksLikeSourceCode(answer))) {
+              messages.push(response);
+              messages.push(new HumanMessage(
+                "You have not completed this implementation in the workspace yet, or you returned source code after editing. Do not finish with source code in your reply. Inspect the target with read_file if needed, use update_file for an existing file or create_file for a new file, and only finish after the requested file change succeeds. Then give a short summary without code.",
+              ));
+              continue;
+            }
+
+            finalResponse = response;
+            break;
+          }
+
+          const answer = finalResponse ? contentToText(finalResponse.content) : "";
+          const successfulEdits = toolResults
+            .map(({ result: toolResult }) => toolResult)
+            .filter((toolResult) => /^(Created|Updated|Deleted)\s/.test(toolResult));
+          const result = implementationRequest
+            ? successfulEdits.length === 0
+              ? "I couldn't apply the requested change to a workspace file. Try again with the target file or folder named."
+              : !answer || looksLikeSourceCode(answer)
+                ? `Completed the workspace changes:\n${successfulEdits.join("\n")}`
+                : answer
+            : answer || (toolResults.length > 0
+              ? toolResults.map(({ result: toolResult }) => toolResult).join("\n")
+              : "Cocoa could not produce a response.");
+
+          send({ type: "result", result, toolResults });
         } catch (error) {
-          result = `Tool error: ${error instanceof Error ? error.message : "The file action failed."}`;
+          send({ type: "error", error: error instanceof Error ? error.message : "Request failed." });
+        } finally {
+          controller.close();
         }
-        toolResults.push({ name: printedAction.action, result });
-        messages.push(new HumanMessage(
-          `Cocoa executed ${printedAction.action} for ${printedAction.filePath}. Result: ${result}\nNow give the user a short summary. If the action failed, choose a supported file action that fixes it.`,
-        ));
-        continue;
-      }
+      },
+    });
 
-      const answer = contentToText(response.content);
-      const hasWrittenFile = toolResults.some(({ result }) => /^(Created|Updated|Deleted)\s/.test(result));
-      if (implementationRequest && (!hasWrittenFile || looksLikeSourceCode(answer))) {
-        messages.push(response);
-        messages.push(new HumanMessage(
-          "You have not completed this implementation in the workspace yet, or you returned source code after editing. Do not finish with source code in your reply. Inspect the target with read_file if needed, use update_file for an existing file or create_file for a new file, and only finish after the requested file change succeeds. Then give a short summary without code.",
-        ));
-        continue;
-      }
-
-      finalResponse = response;
-      break;
-    }
-
-    const answer = finalResponse ? contentToText(finalResponse.content) : "";
-    const successfulEdits = toolResults
-      .map(({ result: toolResult }) => toolResult)
-      .filter((toolResult) => /^(Created|Updated|Deleted)\s/.test(toolResult));
-    const result = implementationRequest
-      ? successfulEdits.length === 0
-        ? "I couldn't apply the requested change to a workspace file. Try again with the target file or folder named."
-        : !answer || looksLikeSourceCode(answer)
-          ? `Completed the workspace changes:\n${successfulEdits.join("\n")}`
-          : answer
-      : answer || (toolResults.length > 0
-        ? toolResults.map(({ result: toolResult }) => toolResult).join("\n")
-        : "Cocoa could not produce a response.");
-
-    return NextResponse.json({
-      result,
-      toolResults,
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed.";
