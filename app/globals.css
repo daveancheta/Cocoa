@@ -11,6 +11,7 @@
   --text-secondary: #5d554e;
   --text-tertiary: #70675f;
   --accent: #b86e14;
+  --accent-hover: #c17a20;
   --font-sans: var(--font-inter);
   --font-code: var(--font-jetbrains-mono);
   --radius-control: 8px;
@@ -64,7 +65,11 @@ code, kbd { font-family: var(--font-code), monospace; font-size: .88em; }
 .wordmark-icon { width: 40px; height: 40px; display: block; flex: 0 0 auto; object-fit: cover; }
 .nav nav { display: flex; align-items: center; gap: 30px; color: var(--text-secondary); font-size: 13px; }
 .nav nav a:hover, .footer a:hover, .final-cta a:hover { color: var(--accent); }
-.nav-star { margin-left: 3px; color: var(--text-tertiary); }
+.github-link, .github-stars { display: inline-flex; align-items: center; }
+.github-link { gap: 9px; }
+.github-mark { width: 19px; height: 19px; display: block; color: currentColor; }
+.github-stars { gap: 5px; padding-left: 9px; border-left: 1px solid var(--border); color: var(--text-tertiary); font-size: 11px; }
+.github-stars span { font-size: 14px; line-height: 1; }
 
 .button {
   min-height: 42px;
@@ -79,10 +84,10 @@ code, kbd { font-family: var(--font-code), monospace; font-size: .88em; }
   font-weight: 550;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
-.button-primary { border-color: var(--accent); background: var(--accent); color: #fffaf3; }
-.button-primary:hover { border-color: #a95f0d; background: #a95f0d; }
+.button-primary { border-color: var(--accent); background: var(--accent); color: #14100e; }
+.button-primary:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
 .button-secondary { background: transparent; color: var(--text); }
-.button-secondary:hover { border-color: var(--border-strong); background: var(--surface-raised); }
+.button-secondary:hover { border-color: var(--accent); background: rgba(184, 110, 20, .06); }
 
 .hero {
   display: grid;
@@ -148,7 +153,7 @@ h1, h2, h3, p { overflow-wrap: break-word; }
 .command-content code { overflow-x: auto; color: var(--text); font-size: 13px; white-space: nowrap; }
 .command-content code span { color: var(--accent); }
 .copy-button { min-width: 62px; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 11px; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
-.copy-button:hover { border-color: var(--border-strong); background: var(--surface-raised); color: var(--text); }
+.copy-button:hover { border-color: var(--accent); background: rgba(184, 110, 20, .06); color: var(--text); }
 .command-status { min-height: 40px; display: flex; align-items: center; margin: 0; padding: 0 18px; color: var(--text-tertiary); font-size: 11px; }
 
 .features-section { border-top: 1px solid var(--border); }
