@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Box, render, Text, useApp, useInput } from 'ink';
-import { UseAiStore } from './store/use-ai-store';
+import { Box, Text, useApp, useInput } from 'ink';
+import { UseAiStore } from '@/store/use-ai-store';
 
 function setTerminalTitle(title: string) {
 	process.title = title;
@@ -23,7 +23,7 @@ function formatElapsedTime(totalSeconds: number) {
 
 setTerminalTitle('Cocoa');
 
-const Cocoa = () => {
+export default function Cocoa() {
 	const { cocoa, isGenerating, activePlan, activeActivity, conversation } = UseAiStore();
 	const [input, setInput] = useState('');
 	const [showHint, setShowHint] = useState(false);
@@ -126,9 +126,3 @@ const Cocoa = () => {
 		</Box>
 	);
 };
-
-render(<Cocoa />);
-
-// Some terminal shells apply their command title just after the program starts.
-// Set it once more after Ink has initialized the terminal.
-setTimeout(() => setTerminalTitle('Cocoa'), 150);

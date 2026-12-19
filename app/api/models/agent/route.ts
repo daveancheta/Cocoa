@@ -31,7 +31,10 @@ async function getCocoaRules() {
 
 const readFileTool = tool(
   async ({ filePath }) => {
-    return readFile(getSafePath(filePath), "utf8");
+    return readFile(
+  /* turbopackIgnore: true */ getSafePath(filePath),
+      "utf8"
+    );
   },
   {
     name: "read_file",
